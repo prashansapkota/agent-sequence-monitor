@@ -10,7 +10,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"            # add ,experiments for matplotlib
 
 python scripts/demo_trace.py       # every call passes per-call policy; the sequence does not
-pytest                             # 208 tests
+pytest                             # 441 passed, 7 skipped (need AGT), 12 xfailed
 ruff check .                       # lint
 mypy src                           # strict type check
 ```
@@ -372,9 +372,18 @@ They measure the mechanism, not real-world prevalence.
 
 ```bash
 pip install -e ".[dev,experiments]"
-pytest                          # 208 tests
+pytest                          # 441 passed, 7 skipped (need AGT), 12 xfailed
 python experiments/run_all.py   # both worked examples, the suite and all four experiments
+# Optional real-AGT baseline (needs an AGT v3.5.0 checkout at ../agt-src or
+# $SEQMON_AGT_SRC, and an interpreter with pydantic>=2.4,<3):
+SEQMON_AGT_PYTHON=/opt/anaconda3/bin/python python experiments/run_all.py
+/opt/anaconda3/bin/python experiments/agt_baseline.py   # just the baseline
 ```
+
+`experiments/agt_baseline.py` replays every suite scenario through AGT's real
+`PolicyEvaluator` alone and through AGT + seqmon (`policies/agt_baseline.yaml`)
+and writes `results/agt_baseline.csv`. Without AGT or pydantic it prints
+SKIPPED and exits 0, and `run_all.py` carries on.
 
 `run_all.py` writes `results/suite_results.jsonl` and CSV/JSON tables for
 each experiment. It also writes `results/figures/{detection,latency_damage,
@@ -385,22 +394,24 @@ is reproducible exactly.
 
 ## Status
 
-The core layer is implemented and 208 tests pass. This includes a
-differential test against a naive oracle, and the tests run from any
+The core layer is implemented and 441 tests pass (7 more need a real AGT
+checkout). This includes a differential test against a naive oracle, and the tests run from any
 working directory. The scenario suites, scoring harness and four
 experiments are done, and one command regenerates everything. `ruff check .`
 and `mypy src` (strict) are clean. Progress is logged in `WORKLOG.md`. The
 current state and its known weaknesses are in `HANDOFF.md`. Unresolved
 questions are in `OPEN_QUESTIONS.md`.
 
-The AGT per-call engine is **still simulated**. `bench/` uses hard-coded
-`allow` verdicts, and the demo uses `FakeAGTInterceptor`. No real AGT runtime
-hook exists yet (see `docs/agt_integration.md`).
+Since 2026-10-27 there is a real per-call baseline:
+`seqmon.adapters.AGTPerCallEngine` calls AGT v3.5.0's own `PolicyEvaluator`
+(loaded lazily from a checkout), and `experiments/agt_baseline.py` compares
+AGT alone with AGT + seqmon on the identical suite traces. The suite and
+experiment scripts still use hard-coded `allow` verdicts, and there is no
+hook into AGT's live interceptor chain yet (see `docs/agt_integration.md`).
 
 Still to come:
 - a real AGT interceptor (blocked on the open questions about session ids and
   post-execution result sizes);
-- the "B must be preceded by A" ordering form;
 - the test agent driving fake tools through a hosted LLM, to measure
   end-to-end overhead and non-scripted traces;
 - cross-session correlation, since the session-split evasion is currently

@@ -4,7 +4,8 @@ Not part of the test suite: it needs a local checkout of
 https://github.com/microsoft/agent-governance-toolkit and an environment
 with ``pydantic>=2.4,<3`` (AGT's own pin) and ``jsonschema``. It loads
 AGT's ``agent_os/policies/schema.py`` and ``evaluator.py`` straight from
-the checkout (without importing the rest of ``agent_os``) and checks:
+the checkout with ``seqmon.adapters.load_agt`` (without importing the rest
+of ``agent_os``) and checks:
 
 1. ``PolicyDocument.from_yaml`` loads every example file that has AGT
    ``rules``, and silently drops the ``sequence_*`` keys.
@@ -22,10 +23,8 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import importlib
 import json
 import sys
-import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,23 +34,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import yaml
 
 from seqmon import ToolCallEvent
-from seqmon.adapters import FakePerCallEngine
+from seqmon.adapters import FakePerCallEngine, load_agt
 from seqmon.adapters.fake_agt import event_context
 
 POLICIES = sorted((ROOT / "policies" / "examples").glob("*.yaml"))
-
-
-def load_agt(agt_src: Path) -> types.ModuleType:
-    """Import AGT's policies/schema.py + evaluator.py as a bare package."""
-    pol_dir = agt_src / "agent-governance-python/agent-os/src/agent_os/policies"
-    if not pol_dir.is_dir():
-        raise SystemExit(f"AGT policies package not found under {agt_src}")
-    pkg = types.ModuleType("agt_policies")
-    pkg.__path__ = [str(pol_dir)]
-    sys.modules["agt_policies"] = pkg
-    importlib.import_module("agt_policies.schema")
-    importlib.import_module("agt_policies.evaluator")
-    return pkg
 
 
 def main() -> int:

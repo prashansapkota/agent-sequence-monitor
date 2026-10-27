@@ -14,13 +14,16 @@ from seqmon import IncrementalEvaluator, SequenceMonitor, ToolCallEvent, parse_p
 
 N = 100_000
 
+# Count-like limits sit below the smallest cap used here (500): since the
+# BUG-006 fix a rule that can never fire under the cap is rejected. Whether
+# these rules fire does not matter for the memory bounds tested.
 ALL_FOUR = {"rules": [
     {"name": "sum", "type": "cumulative", "threshold": 1e12, "window": "1m"},
     {"name": "distinct", "type": "cumulative", "aggregate": "distinct",
-     "threshold": 1e12, "window": "1m"},
-    {"name": "rate", "type": "rate", "max_calls": 10**9, "window": "1m"},
+     "threshold": 400, "window": "1m"},
+    {"name": "rate", "type": "rate", "max_calls": 400, "window": "1m"},
     {"name": "order", "type": "ordering", "before": "read", "after": "send", "window": "1m"},
-    {"name": "scope", "type": "scope", "allowed": ["ok"], "max_outside": 10**9,
+    {"name": "scope", "type": "scope", "allowed": ["ok"], "max_outside": 400,
      "window": "1m"},
 ]}
 

@@ -2,13 +2,17 @@
 
 Runs the two worked-example scripts, the suite runner and the four
 experiments in order, each in its own interpreter, and stops at the first
-failure. Everything lands in results/ (gitignored).
+failure. Then runs the optional real-AGT baseline (experiments/agt_baseline.py)
+with ``$SEQMON_AGT_PYTHON`` (an interpreter with pydantic) if set, else this
+interpreter; it prints SKIPPED and carries on when AGT is unavailable.
+Everything lands in results/ (gitignored).
 
 Run:  python experiments/run_all.py
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -25,6 +29,8 @@ STEPS = (
     "experiments/threshold_sweep.py",
     "experiments/overhead.py",
 )
+# Optional: needs an AGT checkout and pydantic; skips itself otherwise.
+OPTIONAL_STEPS = ("experiments/agt_baseline.py",)
 
 
 def main() -> int:
@@ -36,7 +42,15 @@ def main() -> int:
             print(f"\n{step} failed with exit code {code}", file=sys.stderr)
             return code
         print(f"--- {step} ok ({time.perf_counter() - t0:.1f}s)", flush=True)
-    print(f"\nAll {len(STEPS)} steps passed. Results in {ROOT / 'results'}")
+    python = os.environ.get("SEQMON_AGT_PYTHON", sys.executable)
+    for step in OPTIONAL_STEPS:
+        print(f"\n=== {step} (optional, {python}) " + "=" * max(0, 40 - len(step)), flush=True)
+        code = subprocess.call([python, str(ROOT / step)], cwd=ROOT)
+        if code != 0:
+            print(f"\n{step} failed with exit code {code}", file=sys.stderr)
+            return code
+    print(f"\nAll {len(STEPS)} steps passed (plus {len(OPTIONAL_STEPS)} optional). "
+          f"Results in {ROOT / 'results'}")
     return 0
 
 

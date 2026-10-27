@@ -17,8 +17,13 @@ Semantics it encodes (taken from ``docs/rule_format.md`` and the
 - ``cumulative``: sum / count / distinct over matching events in the window;
   fires when the aggregate is strictly greater than ``threshold``.
 - ``rate``: matching events in the window; fires when count > ``max_calls``.
-- ``ordering``: on an ``after`` event, fires if a ``before`` event lies in
-  the window; ``observed`` is the gap to the most recent ``before``.
+- ``ordering`` (``mode: forbid``): on an ``after`` event, fires if a
+  ``before`` event lies in the window; ``observed`` is the gap to the most
+  recent ``before``.
+- ``ordering`` (``mode: require``): on an ``after`` event, fires if NO
+  ``before`` event lies in the window; ``observed`` is the gap to the most
+  recent earlier ``before`` of the session (since it last started fresh),
+  or ``inf`` if there is none.
 - ``scope``: matching events whose resource is set and not in ``allowed``,
   counted in the window; fires when count > ``max_outside``.
 - ``repeat_alerts=False``: a rule alerts once per session; a session whose
@@ -72,6 +77,10 @@ class NaiveReference:
     def _in_window(e: ToolCallEvent, now: float, span: float) -> bool:
         return now - span < e.timestamp <= now
 
+    @staticmethod
+    def _in_window_t(t: float, now: float, span: float) -> bool:
+        return now - span < t <= now
+
     def _value(self, rule: CumulativeConstraint, e: ToolCallEvent) -> float:
         if rule.attribute is None:
             return e.magnitude
@@ -103,7 +112,14 @@ class NaiveReference:
         for rule in self.policy.rules:
             breached = False
             observed = 0.0
-            if isinstance(rule, OrderingConstraint):
+            if isinstance(rule, OrderingConstraint) and rule.mode == "require":
+                if cur.action != rule.after:
+                    continue
+                earlier = [e.timestamp for e in history[:-1] if e.action == rule.before]
+                if not any(self._in_window_t(t, now, rule.window) for t in earlier):
+                    breached = True
+                    observed = now - max(earlier) if earlier else float("inf")
+            elif isinstance(rule, OrderingConstraint):
                 if cur.action != rule.after:
                     continue
                 befores = [

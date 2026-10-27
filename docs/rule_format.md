@@ -154,9 +154,37 @@ sequence_rules:
     response: terminate
 ```
 
-Only the "must never follow" form is implemented. The proposal also lists
-"B must be preceded by A" (a required predecessor). That form is **not
-implemented yet** (see `HANDOFF.md`).
+This is `mode: forbid`, the default. The second form, `mode: require`, is
+the proposal's "B must be preceded by A" (a required predecessor): every
+`after` call fires unless a `before` call of the same session lies in the
+window `(now - window, now]`. From `policies/examples/required_approval.yaml`:
+
+```yaml
+sequence_rules:
+  - name: refund-needs-approval
+    type: ordering
+    mode: require
+    before: manager.approve
+    after: billing.refund
+    window: 1h
+    response: terminate
+```
+
+Notes on `mode: require`:
+
+- State is one timestamp per rule and session (the latest `before`), so
+  memory does not grow with the number of `before` calls.
+- `observed` in the violation is the number of seconds since the latest
+  `before`, or `inf` if the session has none. `threshold` is reported as
+  `-1` so the two modes can be told apart.
+- A session that is idle for at least the longest rule window starts
+  fresh (as for every rule), which also forgets its latest `before`. That
+  `before` was outside the window anyway, so the verdict is the same; only
+  `observed` becomes `inf`.
+- Like the forbid form, the detection is on the `after` call, which the
+  per-call engine has already permitted, so that call has run.
+- `mode` is only accepted on `ordering` rules; any other value is a
+  `SpecError` at `...mode`.
 
 ### 4. Scope drift (declared-scope escape)
 

@@ -56,6 +56,7 @@ from typing import NoReturn
 
 from .events import ToolCallEvent
 from .spec import (
+    ORDER_REQUIRE,
     Aggregate,
     Constraint,
     CumulativeConstraint,
@@ -80,7 +81,9 @@ class Violation:
         session_id: Session the violation belongs to.
         observed: The value that breached the threshold (for ordering
             rules: seconds since the ``before`` action).
-        threshold: The rule's threshold (0 for ordering rules).
+        threshold: The rule's threshold (0 for ordering rules in ``forbid``
+            mode, -1 in ``require`` mode, where ``observed`` is the gap to
+            the latest ``before`` or ``inf`` if there was none).
         events_elapsed: Events seen in the session when detected -- the
             detection-latency measure.
         event: The event that tipped it over (with its timestamp as
@@ -102,7 +105,12 @@ class Violation:
     def describe(self) -> str:
         """One-line human-readable summary for logs."""
         detail = self.message or f"sequence constraint {self.rule!r} violated"
-        if self.kind == "ordering":
+        if self.kind == "ordering" and self.threshold < 0:
+            measure = (
+                "no enabling action yet" if math.isinf(self.observed)
+                else f"enabling action last seen {self.observed:g}s earlier"
+            )
+        elif self.kind == "ordering":
             measure = f"forbidden action {self.observed:g}s after the enabling one"
         else:
             measure = f"observed {self.observed:g} > threshold {self.threshold:g}"
@@ -133,7 +141,23 @@ def _check_rate(
 def _check_ordering(
     rule: OrderingConstraint, state: SessionState, event: ToolCallEvent
 ) -> tuple[float, bool]:
-    """Fire when ``after`` occurs while ``before`` is live in the window."""
+    """Forbid: fire when ``after`` occurs while ``before`` is live in the window.
+
+    Require: fire when ``after`` occurs and the latest ``before`` is not in
+    ``(now - window, now]``. ``observed`` is the gap to that latest
+    ``before``, or ``inf`` if the session has none. O(1) state per session.
+    """
+    if rule.mode == ORDER_REQUIRE:
+        if event.action == rule.before:
+            state.last_enabled[rule.name] = event.timestamp
+        elif event.action == rule.after:
+            last = state.last_enabled.get(rule.name)
+            if last is None:
+                return math.inf, True
+            gap = event.timestamp - last
+            if gap >= rule.window:
+                return gap, True
+        return 0.0, False
     win = state.window(rule.name, rule.window)
     if event.action == rule.before:
         win.add(event)
@@ -166,6 +190,34 @@ def _unknown_constraint(rule: NoReturn) -> NoReturn:
     raise TypeError(f"unsupported constraint type {type(rule).__name__}")
 
 
+def _reject_dead_rules(policy: SequencePolicy, cap: int) -> None:
+    """Reject a rule the per-window cap makes impossible to fire (BUG-006).
+
+    A window never holds more than ``cap`` events, so a count-like
+    observation (rate, ``count``/``distinct`` aggregates, scope escapes) is
+    at most ``cap``. A rule that fires only above ``cap - 1`` or more would
+    be silently dead. ``sum`` rules are unaffected: magnitudes are unbounded.
+
+    Raises:
+        ValueError: Naming the rule, its limit and the cap.
+    """
+    for rule in policy.rules:
+        if isinstance(rule, RateConstraint):
+            limit, field = float(rule.max_calls), "max_calls"
+        elif isinstance(rule, ScopeConstraint):
+            limit, field = float(rule.max_outside), "max_outside"
+        elif isinstance(rule, CumulativeConstraint) and rule.aggregate is not Aggregate.SUM:
+            limit, field = rule.threshold, "threshold"
+        else:
+            continue
+        if limit >= cap:
+            raise ValueError(
+                f"rule {rule.name!r}: {field}={limit:g} can never be exceeded because "
+                f"a window holds at most max_events_per_window={cap} events; raise "
+                f"the cap above {limit:g} or lower the limit"
+            )
+
+
 def _threshold_of(rule: Constraint) -> float:
     if isinstance(rule, CumulativeConstraint):
         return rule.threshold
@@ -174,7 +226,7 @@ def _threshold_of(rule: Constraint) -> float:
     if isinstance(rule, ScopeConstraint):
         return float(rule.max_outside)
     if isinstance(rule, OrderingConstraint):
-        return 0.0
+        return -1.0 if rule.mode == ORDER_REQUIRE else 0.0
     _unknown_constraint(rule)
 
 
@@ -248,6 +300,9 @@ class IncrementalEvaluator:
                 f"({longest} s) and would drop live window events; use >= "
                 f"{longest}, or 0 to disable expiry"
             )
+        if math.isnan(idle_ttl):
+            raise ValueError("idle_ttl must not be NaN (it would disable expiry)")
+        _reject_dead_rules(policy, self.store.max_events_per_window)
         if not max_clock_skew >= 0:   # also rejects NaN
             raise ValueError(f"max_clock_skew must be >= 0, got {max_clock_skew}")
         self.idle_ttl = idle_ttl

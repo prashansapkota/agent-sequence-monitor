@@ -10,6 +10,7 @@ from seqmon import (
     IncrementalEvaluator,
     SequenceMonitor,
     SpecError,
+    StateStore,
     ToolCallEvent,
     load_policy,
     parse_policy,
@@ -134,34 +135,51 @@ def test_rate_limits_are_per_session():
     assert fire_points(e, events) == []
 
 
-@pytest.mark.parametrize("cap", [3, 4])
-def test_backstop_cap_below_max_calls_drops_and_counts(cap):
-    """If the per-window cap is below max_calls + 1 the window can never hold
-    enough events, so the rule cannot fire (see BUG-006). The excess events
-    are at least dropped and counted, never silently retained."""
+@pytest.mark.parametrize("cap", [3, 4, 5])
+def test_backstop_cap_at_or_below_max_calls_is_rejected(cap):
+    """If the per-window cap is at most max_calls the window can never hold
+    max_calls + 1 events, so the rule could never fire. Since the BUG-006
+    fix this is rejected when the monitor is built."""
     p = parse_policy({"rules": [rate(5)]})
-    mon = SequenceMonitor(p, log=False, max_events_per_window=cap)
-    assert not any(mon.on_action(ev(0)).violations for _ in range(100))
+    with pytest.raises(ValueError, match="max_calls=5 can never be exceeded"):
+        SequenceMonitor(p, log=False, max_events_per_window=cap)
+
+
+def test_backstop_cap_above_max_calls_still_drops_and_counts():
+    """The excess events beyond the cap are dropped and counted, never
+    silently retained (the rule can still fire)."""
+    p = parse_policy({"rules": [rate(5)]})
+    mon = SequenceMonitor(p, log=False, max_events_per_window=6)
+    fired = [i for i in range(100) if mon.on_action(ev(0)).violations]
+    assert fired == [5]
     win = mon.store.peek("s1").window("r", 10)
-    assert win.count() == cap and win.dropped == 100 - cap
+    assert win.count() == 6 and win.dropped == 100 - 6
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-006: a rate rule whose max_calls >= the per-window "
-                                       "cap can never fire, and nothing rejects or warns")
 def test_rule_that_cannot_fire_under_the_cap_is_rejected():
+    """BUG-006 (fixed): a rate rule whose max_calls >= the cap is rejected."""
     text = ("sequence_defaults: {max_events_per_window: 100}\n"
             "sequence_rules:\n  - {name: r, type: rate, max_calls: 150, window: 1h}\n")
     with pytest.raises((SpecError, ValueError)):
         SequenceMonitor(load_policy(text), log=False)
 
 
-def test_rule_that_cannot_fire_under_the_cap_is_silently_dead_today():
-    """Pins the BUG-006 behaviour so a fix is noticed: 1,000 calls at one
-    instant against max_calls 150 and a cap of 100 produce no violation."""
-    text = ("sequence_defaults: {max_events_per_window: 100}\n"
-            "sequence_rules:\n  - {name: r, type: rate, max_calls: 150, window: 1h}\n")
-    mon = SequenceMonitor(load_policy(text), log=False)
-    assert not any(mon.on_action(ev(0)).violations for _ in range(1000))
+@pytest.mark.parametrize("rule", [
+    {"name": "r", "type": "cumulative", "aggregate": "count", "threshold": 100, "window": "1h"},
+    {"name": "r", "type": "cumulative", "aggregate": "distinct", "threshold": 150,
+     "window": "1h"},
+    {"name": "r", "type": "scope", "allowed": ["x"], "max_outside": 100, "window": "1h"},
+])
+def test_other_count_like_rules_that_cannot_fire_are_rejected(rule):
+    with pytest.raises(ValueError, match="can never be exceeded"):
+        IncrementalEvaluator(parse_policy({"rules": [rule]}),
+                             store=StateStore(max_events_per_window=100))
+
+
+def test_sum_rules_are_not_limited_by_the_cap():
+    p = parse_policy({"rules": [{"name": "r", "type": "cumulative", "threshold": 1e6,
+                                 "window": "1h"}]})
+    SequenceMonitor(p, log=False, max_events_per_window=10)
 
 
 def test_monotonic_alias_observe_is_on_action():

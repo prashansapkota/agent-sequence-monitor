@@ -1,7 +1,7 @@
 # Open questions
 
 Things this project could not verify from the AGT source, or decisions that
-still need an answer. Each item says what was checked. Last updated 2026-10-06.
+still need an answer. Each item says what was checked. Last updated 2026-10-27.
 
 ## AGT integration
 
@@ -37,12 +37,21 @@ still need an answer. Each item says what was checked. Last updated 2026-10-06.
    `policies/rate_limiting.py`, `policies/budget.py` (v3.5.0) and Context
    Accumulation Governance (`main`) each cover part of the space. The report
    needs a fair comparison. Not done yet.
+6a. **Real per-call baseline (2026-10-27).** `experiments/agt_baseline.py`
+   now runs AGT's real `PolicyEvaluator` on every suite trace. It uses the
+   context convention of `event_context` (`magnitude`, `resource`, ...),
+   which AGT does not define, and AGT conditions have one field, so a row
+   cap cannot be scoped to one tool. It also evaluates only the YAML
+   `PolicyEvaluator`, not `PolicyInterceptor`, `MCPSlidingRateLimiter` or
+   `BudgetTracker` (item 6).
 
 ## Design
 
-7. **Ordering "B must be preceded by A"** (required predecessor) is in the
-   proposal but not implemented. Only "B must never follow A within the
-   window" exists.
+7. **Ordering "B must be preceded by A"** (required predecessor). *Resolved
+   2026-10-27:* implemented as `type: ordering, mode: require` with O(1)
+   state (latest `before` timestamp per session). See
+   `docs/rule_format.md`. Still open: no bench scenario or rule in
+   `policies/example.yaml` uses it yet, so it has no detection numbers.
 8. **The memory backstop is an evasion surface.** Padding a window with
    1,000+ zero-row calls pushes damaging events past the
    `max_events_per_window` cap (`backstop-flush` evasion scenario). The cap is

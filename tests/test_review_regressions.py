@@ -187,8 +187,6 @@ def test_R3_m1_lagging_stamps_do_not_drop_live_session():
     assert e.on_action(ev(3350, 60, s="A"))   # 60 + 60 within one hour
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-008 (REVIEW R3-m2): idle_ttl=NaN is accepted and "
-                                       "silently disables expiry")
 def test_R3_m2_nan_idle_ttl_is_rejected():
     with pytest.raises(ValueError):
         IncrementalEvaluator(CUM, idle_ttl=float("nan"))

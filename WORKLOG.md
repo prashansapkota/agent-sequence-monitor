@@ -562,3 +562,76 @@ commit for this round (`evaluator.py`, `state.py`, `monitor.py`, `spec.py`,
   any suite result.
 - Test counts updated to 208 in the report (§1, §5.5, §9), `README.md` and
   `HANDOFF.md`.
+
+## 2026-10-27: real AGT baseline, required-predecessor ordering, BUG-006/008
+
+Answering the instructor's feedback on Progress Report 2 (real AGT baseline
+on identical trajectories, defined damage metrics). No commits made.
+
+**Real AGT per-call baseline.**
+- `src/seqmon/adapters/agt_real.py`: `load_agt` (moved out of
+  `scripts/check_agt_compat.py`, which now imports it), `AGTUnavailable`,
+  `AGTPerCallEngine` (a `PerCallEngine` that calls AGT v3.5.0's own
+  `PolicyEvaluator.evaluate`). Nothing from AGT is imported at module import
+  time; seqmon still depends only on PyYAML. AGT needs pydantic, which the
+  `.venv` lacks; nothing was installed. The experiment and the adapter tests
+  run under `/opt/anaconda3/bin/python` (pydantic 2.10).
+- `policies/agt_baseline.yaml`: AGT `rules` (block shell/code exec, deny the
+  credential/token/session tables, deny any single call with
+  `magnitude > 1000`, i.e. a 1,000-row query cap) plus `sequence_rules`
+  copied verbatim from `policies/example.yaml` (a test checks they parse to
+  the same rules).
+- `bench/baseline.py`: three conditions on the same events (`agt`,
+  `agt+seqmon` with escalations auto-approved, `agt+seqmon-deny`) and the
+  metric definitions (intervention index, detection delay in calls and
+  seconds from `attack_start`, records / dollars executed up to and
+  including the intervention call, totals after enforcement, calls refused,
+  whether the harm call ran, seqmon alerts).
+- `experiments/agt_baseline.py` -> `results/agt_baseline.csv`; stdout saved
+  in `docs/evidence/agt_baseline_output.txt`. Added to `run_all.py` as an
+  optional step (`$SEQMON_AGT_PYTHON`; prints SKIPPED without AGT).
+- Headline (seed 0): adversarial: AGT alone intervened in 2/11 (only the
+  secret-table rule, at call 11 of table-enumeration / broad-pii-sampling),
+  AGT + seqmon in 11/11; records executed before intervention 32,761 vs
+  8,406; dollars 200.40 vs 50.90; harm call ran in 10/11 vs 6/11 (2/11 if
+  escalations are denied). Evasion: 0/10 vs 2/10. Benign: AGT's 1,000-row
+  cap refused calls in 3/9 benign traces (57 calls: scheduled-reporting,
+  high-volume-analytics, reviewed-client-report); seqmon raised no alert on
+  any benign trace. So a per-call cap tight enough to matter breaks benign
+  reporting and still never sees paged reads.
+- Caveats: the AGT context dict is this project's convention
+  (`event_context`); one-field AGT conditions cannot scope the row cap to
+  `customer_db.query` (no single charge in the traces approaches $1,000).
+  The denied over-cap queries never reach seqmon, so AGT + seqmon results
+  differ slightly from `suite_results.jsonl` in principle; on these traces
+  only benign traces have over-cap queries.
+
+**Ordering `mode: require`** ("B must be preceded by A", OPEN_QUESTIONS #7).
+`spec.py` (`mode` key, `forbid` default, validated), `state.py`
+(`SessionState.last_enabled`: one timestamp per rule), `evaluator.py`
+(`_check_ordering`; `observed` = gap to latest `before` or `inf`;
+`threshold` reported as -1; `describe` wording), `bench/naive.py` and
+`tests/naive_reference.py` (direct definitions), property test now draws
+both modes, `tests/test_ordering_require.py`, `docs/rule_format.md`,
+`policies/examples/required_approval.yaml`. **Not done:** no bench scenario
+uses it (adding a rule to `policies/example.yaml` would change the suite
+results); the forbid mode still keeps a deque (MINOR 4 only addressed for
+the new mode).
+
+**Bugs.** BUG-006 fixed: `IncrementalEvaluator` rejects rate / count /
+distinct / scope rules whose limit is >= `max_events_per_window`.
+BUG-008 fixed: `idle_ttl=NaN` raises. **Not done:** BUG-001/002 (float
+drift), 003, 004, 005, 007, 009; stretch items (backstop-flush alert, larger
+benign suite).
+
+**Before/after.** `results/` was copied and the deterministic experiments
+(`run_suite`, `detection`, `latency_damage`, `threshold_sweep`) re-run
+before and after: `suite_results.jsonl`, `detection.csv`,
+`latency_damage.csv`, `threshold_sweep.csv`, `ablation.csv` and
+`crosscheck.json` are byte-identical (`cmp`). `overhead.py` was not re-run.
+New file: `results/agt_baseline.csv`.
+
+**Checks.** `.venv/bin/python -m pytest -q`: 441 passed, 7 skipped, 12
+xfailed. `ruff check .`: clean. `mypy src`: clean (11 files). Under
+anaconda: `tests/test_agt_baseline.py` 17 passed;
+`scripts/check_agt_compat.py`: 36 calls, 0 disagreements.

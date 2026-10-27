@@ -26,6 +26,7 @@ rule window forgets which rules have already fired.
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
 from seqmon import (
@@ -51,6 +52,10 @@ class NaiveEvaluator:
         self.history: list[ToolCallEvent] = []
         self._fired: set[tuple[str, str]] = set()
         self._last: dict[str, float] = {}
+        # Per session: timestamp at which it last started fresh (idle reset).
+        # Only the require-mode ordering check looks back past its window,
+        # so only it needs this.
+        self._epoch: dict[str, float] = {}
         self._idle_ttl = max((r.window for r in policy.rules), default=0.0)
 
     def observe(self, event: ToolCallEvent) -> list[tuple[str, float]]:
@@ -62,6 +67,7 @@ class NaiveEvaluator:
                 event = replace(event, timestamp=last)
             elif self._idle_ttl > 0 and event.timestamp - last >= self._idle_ttl:
                 self._fired = {k for k in self._fired if k[0] != sid}
+                self._epoch[sid] = event.timestamp
         self._last[sid] = event.timestamp
         self.history.append(event)
         now = event.timestamp
@@ -90,6 +96,17 @@ class NaiveEvaluator:
             elif isinstance(rule, RateConstraint):
                 observed = float(sum(1 for e in live if rule.matches_action(e.action)))
                 breached = observed > rule.max_calls
+            elif isinstance(rule, OrderingConstraint) and rule.mode == "require":
+                if event.action != rule.after or event.action == rule.before:
+                    continue
+                if any(e.action == rule.before for e in live[:-1]):
+                    continue
+                epoch = self._epoch.get(sid, -math.inf)
+                earlier = [
+                    e.timestamp for e in self.history[:-1]
+                    if e.session_id == sid and e.action == rule.before and e.timestamp >= epoch
+                ]
+                observed, breached = (now - max(earlier) if earlier else math.inf), True
             elif ordering:
                 if event.action != rule.after or event.action == rule.before:
                     continue

@@ -1,7 +1,13 @@
 # Integrating with AGT: what is verified and what is not
 
-seqmon does **not** run inside AGT yet. The benchmark scripts simulate the
-per-call engine with hard-coded `allow` verdicts. The demo uses
+seqmon does **not** run inside AGT's interceptor chain yet. Since
+2026-10-27, `seqmon.adapters.AGTPerCallEngine` wraps AGT's real
+`PolicyEvaluator` (loaded from the checkout by `seqmon.adapters.load_agt`,
+shared with `scripts/check_agt_compat.py`), and `experiments/agt_baseline.py`
+uses it to compare AGT alone with AGT + seqmon on the identical bench traces
+(`results/agt_baseline.csv`, `docs/evidence/agt_baseline_output.txt`). The
+other benchmark scripts still simulate the per-call engine with hard-coded
+`allow` verdicts. The demo uses
 `seqmon.adapters.FakeAGTInterceptor`, which evaluates the AGT `rules` of a
 policy file with a re-implementation of AGT's flat evaluator. This page
 records what the AGT source actually shows about where a real hook would go.

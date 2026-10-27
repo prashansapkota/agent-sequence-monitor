@@ -157,6 +157,9 @@ class SessionState:
         # is off). Kept here rather than in the evaluator so dropping the
         # session frees it and resetting it is O(1).
         self.fired: set[str] = set()
+        # Ordering rules in ``require`` mode: timestamp of the latest enabling
+        # (``before``) call per rule. One float per rule, never a deque.
+        self.last_enabled: dict[str, float] = {}
         # Events whose timestamp was raised to keep the session monotonic
         # (late arrivals) or lowered to the clock bound (future stamps).
         self.clamped_events = 0

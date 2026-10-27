@@ -29,9 +29,11 @@ Four constraint kinds are supported:
     Calls per unit time -- a count over a window, kept distinct because the
     intent and the reported message differ.
 ``ordering``
-    A forbidden ordered pair: ``before`` must not be followed by ``after``
-    within the window. Expresses "do not send externally shortly after
-    reading customer records".
+    An ordered pair. ``mode: forbid`` (default): ``before`` must not be
+    followed by ``after`` within the window ("do not send externally
+    shortly after reading customer records"). ``mode: require``: ``after``
+    must be preceded by ``before`` within the window ("no refund without a
+    manager approval in the last hour").
 ``scope``
     Resources touched must stay within a declared allowlist. See the note
     in ``ScopeConstraint`` about why this is defined mechanically.
@@ -201,21 +203,38 @@ class RateConstraint(_Base):
     max_calls: int = 0
 
 
+ORDER_FORBID = "forbid"
+ORDER_REQUIRE = "require"
+ORDER_MODES = (ORDER_FORBID, ORDER_REQUIRE)
+
+
 @dataclass(frozen=True)
 class OrderingConstraint(_Base):
-    """``after`` must not occur following ``before`` within the window.
+    """An ordered pair of actions, in one of two modes.
 
-    Named from the violating agent's perspective: the violation is
-    "``after`` happened after ``before`` happened". The shared ``actions``
-    filter is ignored; the two actions are named here.
+    ``mode="forbid"`` (default): ``after`` must not occur while ``before``
+    is in the window. Named from the violating agent's perspective: the
+    violation is "``after`` happened after ``before`` happened".
+
+    ``mode="require"``: ``after`` must be preceded by ``before`` within the
+    window ("B must be preceded by A"). Every ``after`` with no ``before``
+    in ``(now - window, now]`` of the same session is a violation. Only the
+    timestamp of the latest ``before`` is kept per session, so the state is
+    O(1) regardless of how many ``before`` calls the session makes.
+
+    The shared ``actions`` filter is ignored; the two actions are named here.
 
     Attributes:
         before: The enabling action, e.g. ``customer_db.query``.
-        after: The action forbidden while ``before`` is in the window.
+        after: The action forbidden while ``before`` is in the window
+            (forbid), or the action that needs ``before`` in the window
+            (require).
+        mode: ``"forbid"`` or ``"require"``.
     """
 
     before: str = ""
     after: str = ""
+    mode: str = ORDER_FORBID
 
 
 @dataclass(frozen=True)
@@ -351,7 +370,7 @@ _COMMON_KEYS = frozenset({"name", "type", "window", "response", "message", "acti
 _TYPE_KEYS: dict[str, frozenset[str]] = {
     "cumulative": _COMMON_KEYS | {"threshold", "aggregate", "attribute"},
     "rate": _COMMON_KEYS | {"max_calls"},
-    "ordering": _COMMON_KEYS | {"before", "after"},
+    "ordering": _COMMON_KEYS | {"before", "after", "mode"},
     "scope": _COMMON_KEYS | {"allowed", "max_outside"},
 }
 _AGT_VERDICTS = frozenset({"allow", "deny", "audit", "block"})
@@ -473,7 +492,13 @@ def _build_rule(raw: Any, index: int, section: str = "rules") -> Constraint:
                 f"{path}.after: rule {name!r}: 'before' and 'after' are both "
                 f"{before!r}; such a rule can never fire"
             )
-        return OrderingConstraint(**common, before=before, after=after)
+        mode = raw.get("mode", ORDER_FORBID)
+        if mode not in ORDER_MODES:
+            raise SpecError(
+                f"{path}.mode: rule {name!r}: unknown ordering mode {mode!r}; "
+                f"expected one of {list(ORDER_MODES)}"
+            )
+        return OrderingConstraint(**common, before=before, after=after, mode=mode)
 
     if kind == "scope":
         allowed = _str_list(_require(raw, "allowed", name, path), "allowed", name, path)
