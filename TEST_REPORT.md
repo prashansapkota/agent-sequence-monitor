@@ -96,3 +96,51 @@ See `BUGS.md` for the repro and expected vs actual of each.
 - `experiments/run_all.py` was re-run, which regenerated `results/` (gitignored).
   It reported adversarial 11/11, evasion 2/10 and benign false positives 0/9,
   the same headline numbers as `HANDOFF.md`.
+
+## Tester pass 2026-10-27
+
+Independent check of the uncommitted 2026-10-27 changes (real AGT baseline,
+ordering `mode: require`, BUG-006/008 fixes). No commits made.
+
+What was run:
+- `.venv/bin/python -m pytest -q` before adding tests: 441 passed, 7 skipped,
+  12 xfailed (matches the engineer). `ruff check .` clean, `mypy src` clean
+  (11 files). `/opt/anaconda3/bin/python -m pytest tests/test_agt_baseline.py`:
+  17 passed.
+- `/opt/anaconda3/bin/python experiments/agt_baseline.py` twice: stdout is
+  identical to `docs/evidence/agt_baseline_output.txt`, and
+  `results/agt_baseline.csv` is byte-identical across both runs and to the
+  pre-existing file.
+- Hand-checked from the traces and `policies/agt_baseline.yaml`:
+  read-then-send, slow-exfiltration, table-enumeration (adversarial) and
+  reviewed-client-report (benign); intervention index, delay, records/$
+  before, refused calls and harm-ran all match the table. Adversarial suite
+  sums recomputed: records before 32,761 / 8,406, $ 200.40 / 50.90.
+- `sequence_rules` in `policies/agt_baseline.yaml` are byte-identical to the
+  `rules:` body of `policies/example.yaml` (diff).
+- `experiments/run_all.py` in a scratch copy of the repo: `suite_results.jsonl`,
+  `detection.csv`, `latency_damage.csv`, `threshold_sweep.csv`, `ablation.csv`,
+  `crosscheck.json` byte-identical to `results/`; adversarial 11/11, evasion
+  2/10, benign false positives 0/9.
+- Every policy file under `policies/` builds a `SequenceMonitor`;
+  `scripts/demo_trace.py` ends at step 17, `--deny-escalations` at step 7.
+
+Tests added: `tests/test_tester_pass_2026_10_27.py` (56 tests + 1 strict
+xfail): require-mode window edge (== window out, window - 1 ms in),
+predecessor in another session, predecessor after B (also at the same
+timestamp), many B after one A, repeated violations (repeat on/off, rearm),
+idle reset, resource / `actions` filter ignored, clamped late predecessor,
+forbid + require on the same pair fire on exactly one rule per B, 25 seeded
+random traces compared against both naive oracles; BUG-006 at exactly the cap
+(rejected) and cap - 1 (accepted and fires) for rate / count / distinct /
+scope, fractional threshold, sum rule at cap 1; every shipped policy builds;
+`bench.baseline` metrics on a hand-built scenario.
+
+Bug found: BUG-010 (minor, strict xfail) -- BUG-007's clock sweep drops a
+live session, and in require mode that turns into a false alarm on a call
+whose predecessor is inside the window.
+
+Final counts: `.venv/bin/python -m pytest -q`: 497 passed, 7 skipped,
+13 xfailed. `ruff check .`: All checks passed. `mypy src`: no issues in 11
+source files. `/opt/anaconda3/bin/python -m pytest -q tests/test_agt_baseline.py`:
+17 passed.

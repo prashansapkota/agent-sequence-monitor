@@ -6,6 +6,11 @@ marker must be removed. Nothing in `src/` was changed by this pass.
 Reproduce all of them with `.venv/bin/python -m pytest -q -rx`. The
 output is saved in `docs/evidence/test_run.txt`.
 
+**Status update 2026-10-27:** BUG-006 and BUG-008 are fixed (their tests
+are now ordinary passing tests). BUG-001, 002, 003, 004, 005, 007 and 009
+are still open, with their strict-xfail tests unchanged
+(`pytest -rx` lists 12 xfails).
+
 Severity scale: **major** = a wrong verdict on plausible input;
 **minor** = a wrong verdict only at an edge, or a silently accepted bad
 config; **low** = a validation or consistency gap with a fail-safe effect.
@@ -17,10 +22,11 @@ config; **low** = a validation or consistency gap with a fail-safe effect.
 | BUG-003 | low | `spec.py` rule name | A falsy name (`0`, `""`, `false`) is silently replaced by `rule_<i>` |
 | BUG-004 | low | `spec.py` response | `LOG`/`ESCALATE` are case-insensitive, but `WARN`/`PAUSE`/`BREAK` are not |
 | BUG-005 | low | `spec.py` actions | `actions: ""` silently means "every action" |
-| BUG-006 | major | spec + state cap | A rule that needs more events than the per-window cap can never fire, and nothing reports it |
+| BUG-006 | major | spec + state cap | A rule that needs more events than the per-window cap can never fire, and nothing reports it. **Fixed 2026-10-27** |
 | BUG-007 | minor | `evaluator.py` clock sweep | A stamp that lags the clock by more than `max_clock_skew` can drop a live session (REVIEW R3-m1) |
-| BUG-008 | low | `evaluator.py` idle_ttl | `idle_ttl=NaN` is accepted and silently disables expiry (REVIEW R3-m2) |
+| BUG-008 | low | `evaluator.py` idle_ttl | `idle_ttl=NaN` is accepted and silently disables expiry (REVIEW R3-m2). **Fixed 2026-10-27** |
 | BUG-009 | minor (documented) | `StateStore` | With the default config, sessions that never return are never dropped |
+| BUG-010 | minor | `evaluator.py` clock sweep + ordering require | Via BUG-007, a lagging clock makes a `mode: require` rule flag a call whose predecessor is inside the window (false alarm) |
 
 ---
 
@@ -91,6 +97,18 @@ config; **low** = a validation or consistency gap with a fail-safe effect.
   a monitor. This one comes from the combination of two settings that are each valid. It is related
   to the known `backstop-flush` evasion, but it needs no adversary.
 
+- **Fix (2026-10-27):** `IncrementalEvaluator` (and so `SequenceMonitor`)
+  raises `ValueError` at construction for a `rate` rule with
+  `max_calls >= cap`, a `count`/`distinct` cumulative rule with
+  `threshold >= cap`, or a `scope` rule with `max_outside >= cap`, where cap
+  is the store's `max_events_per_window`. `sum` rules are not checked
+  (magnitudes are unbounded). The xfail became a pass; the test that pinned
+  the dead behaviour now asserts the rejection, and new tests cover the
+  other count-like rule kinds. `tests/test_state_bounds.py` used 1e12 /
+  10**9 limits as "never fires" placeholders; those were lowered to 400 (below
+  its smallest cap, 500). Suite results are byte-identical (no shipped policy
+  is affected).
+
 ### BUG-007: a clock-lagging stamp lets the sweep drop a live session (REVIEW R3-m1)
 - **Test:** `tests/test_review_regressions.py::test_R3_m1_lagging_stamps_do_not_drop_live_session`
 - **Repro:** cumulative `sum > 100`, `window: 1h`. Use a clock that reads 600 s ahead of the event
@@ -106,6 +124,8 @@ config; **low** = a validation or consistency gap with a fail-safe effect.
 - **Expected:** `ValueError`, as already raised for `max_clock_skew=NaN` and for `0 < idle_ttl < longest window`.
 - **Actual:** accepted. Every `ttl > 0` test is then False, so expiry is silently disabled.
 
+- **Fix (2026-10-27):** `idle_ttl=NaN` raises `ValueError`. xfail removed.
+
 ### BUG-009: sessions are unbounded in the default configuration (documented limitation)
 - **Test:** `tests/test_state_bounds.py::test_many_sessions_bounded_in_default_configuration`
 - **Repro:** `SequenceMonitor(policy)` with no `clock` and no `shared_time_base`. Send 100,000
@@ -115,6 +135,20 @@ config; **low** = a validation or consistency gap with a fail-safe effect.
   report §7.6 as a deliberate trade-off (REVIEW R2-M1). It is listed here so that the growth path has
   a failing test that a fix would flip. With a `clock` or `shared_time_base=True` the store stays
   bounded (`test_many_sessions_bounded_with_a_clock`, `..._with_shared_time_base`, both passing).
+
+### BUG-010: with a lagging clock, a `mode: require` rule flags an approved call (BUG-007 root cause)
+- **Severity:** minor (needs a `clock` that runs ahead of event stamps by more than `max_clock_skew`;
+  the default configuration has no clock). Found in the tester pass of 2026-10-27.
+- **Test:** `tests/test_tester_pass_2026_10_27.py::test_lagging_clock_does_not_turn_require_into_a_false_positive`
+  (strict xfail)
+- **Repro:** require rule `manager.approve` -> `billing.refund`, `window: 1h`; clock 600 s ahead of the
+  stamps, `max_clock_skew=60`. Session `victim` approves at stamp 0, other sessions keep the sweep
+  running, `victim` refunds at stamp 3,350.
+- **Expected:** no violation (the approval is 3,350 s old, inside the hour).
+- **Actual:** `need-a` fires with `observed=inf`. The sweep drops the live session (BUG-007), which
+  forgets `last_enabled`. In forbid mode BUG-007 is a missed alert; in require mode it is a false
+  alarm, and with `response: terminate` (as in `policies/examples/required_approval.yaml`) it ends
+  a legitimate session. Fixing BUG-007 fixes this too.
 
 ## Checked and not bugs
 
