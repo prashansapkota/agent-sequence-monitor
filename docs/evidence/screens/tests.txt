@@ -1,0 +1,6 @@
+$ pytest -q && ruff check . && mypy src
+497 passed, 7 skipped, 13 xfailed in 11.72s
+$ ruff check .
+All checks passed!
+$ mypy src
+Success: no issues found in 11 source files
