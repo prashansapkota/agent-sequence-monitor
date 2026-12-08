@@ -1,0 +1,19 @@
+# Required predecessor ("B must be preceded by A"): ordering, mode: require.
+#
+# A refund is only allowed if a manager approved within the last hour in the
+# same session. No single refund call shows whether that happened, so a
+# per-call engine cannot express it.
+
+version: "1.0"
+name: required-approval-policy
+description: Refunds need a manager approval earlier in the session.
+
+sequence_rules:
+  - name: refund-needs-approval
+    type: ordering
+    mode: require
+    before: manager.approve
+    after: billing.refund
+    window: 1h
+    response: terminate
+    message: Refund issued without a manager approval in the previous hour.

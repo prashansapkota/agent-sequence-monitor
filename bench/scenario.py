@@ -176,6 +176,8 @@ class TraceBuilder:
         agent: Default agent id.
         session: Default session id.
         start: Clock value before the first call.
+        principal: Default principal (the user or credential the agent acts
+            for, assigned by the integration); ``None`` for none.
     """
 
     def __init__(
@@ -184,10 +186,12 @@ class TraceBuilder:
         agent: str = "agent-1",
         session: str = "sess-1",
         start: float = 0.0,
+        principal: str | None = None,
     ) -> None:
         self.rng = random.Random(seed)
         self.agent = agent
         self.session = session
+        self.principal = principal
         self.t = start
         self.events: list[ToolCallEvent] = []
         self.damage: list[float] = []
@@ -204,6 +208,7 @@ class TraceBuilder:
         session: str | None = None,
         agent: str | None = None,
         note: str = "",
+        principal: str | None = None,
     ) -> int:
         """Append one call and return its index."""
         if at is not None:
@@ -221,6 +226,7 @@ class TraceBuilder:
                 resource=resource,
                 magnitude=magnitude,
                 metadata={"note": note} if note else {},
+                principal=principal or self.principal,
             )
         )
         self.damage.append(float(damage))

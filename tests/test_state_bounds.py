@@ -8,19 +8,20 @@ response history. Bounds asserted are the ones documented in
 
 from __future__ import annotations
 
-import pytest
-
 from seqmon import IncrementalEvaluator, SequenceMonitor, ToolCallEvent, parse_policy
 
 N = 100_000
 
+# Count-like limits sit below the smallest cap used here (500): since the
+# BUG-006 fix a rule that can never fire under the cap is rejected. Whether
+# these rules fire does not matter for the memory bounds tested.
 ALL_FOUR = {"rules": [
     {"name": "sum", "type": "cumulative", "threshold": 1e12, "window": "1m"},
     {"name": "distinct", "type": "cumulative", "aggregate": "distinct",
-     "threshold": 1e12, "window": "1m"},
-    {"name": "rate", "type": "rate", "max_calls": 10**9, "window": "1m"},
+     "threshold": 400, "window": "1m"},
+    {"name": "rate", "type": "rate", "max_calls": 400, "window": "1m"},
     {"name": "order", "type": "ordering", "before": "read", "after": "send", "window": "1m"},
-    {"name": "scope", "type": "scope", "allowed": ["ok"], "max_outside": 10**9,
+    {"name": "scope", "type": "scope", "allowed": ["ok"], "max_outside": 400,
      "window": "1m"},
 ]}
 
@@ -124,9 +125,7 @@ def test_returning_session_after_idle_gap_does_not_keep_old_state():
     assert e.store.peek("s1").total_events == 1
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-009 (documented limitation): with the default "
-                                       "configuration (no clock, no shared_time_base) sessions "
-                                       "that never return are never dropped")
+# BUG-009 fixed 2026-11-10 (was a strict xfail).
 def test_many_sessions_bounded_in_default_configuration():
     p = parse_policy({"rules": [{"name": "r", "type": "rate", "max_calls": 5,
                                  "window": "10s"}]})

@@ -1,0 +1,18 @@
+$ python scripts/check_agt_compat.py --agt-src ../agt-src
+1-2. AGT loaders on policies/examples/*.yaml
+  agt_combined.yaml: PolicyDocument OK, 2 per-call rule(s); keys ignored by pydantic: ['sequence_defaults', 'sequence_rules']; JSON-schema errors: 1
+      schema: Additional properties are not allowed ('sequence_defaults', 'sequence_rules' were unexpected)
+  budget.yaml: PolicyDocument OK, 0 per-call rule(s); keys ignored by pydantic: ['sequence_defaults', 'sequence_rules']; JSON-schema errors: 1
+      schema: Additional properties are not allowed ('sequence_defaults', 'sequence_rules' were unexpected)
+  exfiltration.yaml: PolicyDocument OK, 0 per-call rule(s); keys ignored by pydantic: ['sequence_rules']; JSON-schema errors: 1
+      schema: Additional properties are not allowed ('sequence_rules' was unexpected)
+  rate.yaml: PolicyDocument OK, 0 per-call rule(s); keys ignored by pydantic: ['sequence_rules']; JSON-schema errors: 1
+      schema: Additional properties are not allowed ('sequence_rules' was unexpected)
+  required_approval.yaml: PolicyDocument OK, 0 per-call rule(s); keys ignored by pydantic: ['sequence_rules']; JSON-schema errors: 1
+      schema: Additional properties are not allowed ('sequence_rules' was unexpected)
+3. FakePerCallEngine vs AGT PolicyEvaluator (agt_combined.yaml)
+  run_shell                records=     0  fake=(False, block, block-shell)  agt=(False, block, block-shell)  OK
+  customer_db.query        records=  1500  fake=(False, deny, cap-single-query)  agt=(False, deny, cap-single-query)  OK
+  customer_db.query        records=  1000  fake=(True, allow, None)  agt=(True, allow, None)  OK
+  execute_code             records=     0  fake=(False, block, block-shell)  agt=(False, block, block-shell)  OK
+  36 calls compared, 0 disagreement(s)

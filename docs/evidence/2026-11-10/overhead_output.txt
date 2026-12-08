@@ -1,0 +1,14 @@
+
+  Overhead at 1 event/s, example policy (CPython 3.12.7, arm64)
+
+   events  retained  µs/event (incremental)  retained (naive)  µs/event (naive)  naive / incremental
+  -------  --------  ----------------------  ----------------  ----------------  -------------------
+    1,000     1,602                     3.5             1,000             2,118                 614x
+    5,000     4,202                     3.7             5,000             6,842               1,839x
+   20,000     4,202                     3.8            20,000             8,206               2,182x
+  100,000     4,202                     3.7           100,000            16,064               4,318x
+
+  Cross-check vs naive oracle: 30 agree, 0 differ, 1 skipped (> 5,000 events: backstop-flush)
+
+  wrote results/overhead.csv, results/crosscheck.json, results/figures/overhead.png
+

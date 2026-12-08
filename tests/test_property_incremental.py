@@ -55,7 +55,8 @@ def rule(draw, index):
     if kind == "ordering":
         before, after = draw(st.lists(st.sampled_from(ACTIONS), min_size=2, max_size=2,
                                       unique=True))
-        return OrderingConstraint(**common, before=before, after=after)
+        mode = draw(st.sampled_from(["forbid", "require"]))
+        return OrderingConstraint(**common, before=before, after=after, mode=mode)
     return ScopeConstraint(
         **common, actions=draw(action_filters),
         allowed=tuple(draw(st.lists(st.sampled_from(RESOURCES[1:]), max_size=2,

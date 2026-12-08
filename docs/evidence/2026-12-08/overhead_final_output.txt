@@ -1,0 +1,54 @@
+
+  A. Per-call latency of on_action (us), median of 5 repetitions
+
+  traces                   policy  rules   calls    p50     p95     p99    max   mean
+  -----------------------  ------  -----  ------  -----  ------  ------  -----  -----
+  benign held-out B (600)  v1          6  79,642   2.75   4.834   6.459  215.2  3.068
+  benign held-out B (600)  v2         18  79,642  7.291  11.083  14.542  410.9  7.733
+  attacks (32)             v1          6  15,366  3.583   4.583   5.125   71.3   3.64
+  attacks (32)             v2         18  15,366  9.167  12.417  16.042  173.1  9.493
+
+  B. One session of N calls (best of 3; heap from a separate tracemalloc run)
+
+  policy        N  us/call  us/call last 1k  retained events  heap KiB  peak KiB
+  ------  -------  -------  ---------------  ---------------  --------  --------
+  v1        1,000    2.917            2.916              843      21.9      22.2
+  v1       10,000    3.003            2.984            3,043      39.9      40.2
+  v1      100,000     3.02            3.122           10,683     101.3     101.6
+  v1      300,000    2.933            2.967           10,683     101.3     101.6
+  v2        1,000    7.441             7.44            2,007      49.0      50.4
+  v2       10,000    7.508            7.616           13,467     141.3     142.6
+  v2      100,000    7.897              8.1           51,107     447.7     449.0
+  v2      300,000    8.351            8.332           51,107     449.9     451.2
+
+  C. Concurrent sessions (20 calls each)
+
+  policy  sessions    calls  heap KiB  KiB/session  us/call
+  ------  --------  -------  --------  -----------  -------
+  v1            10      200      43.0        4.297    2.785
+  v1           100    2,000     394.6        3.946    2.774
+  v1         1,000   20,000    3900.0          3.9    2.917
+  v1        10,000  200,000   38881.2        3.888    4.709
+  v2            10      200      81.2        8.121    9.701
+  v2           100    2,000     696.6        6.966    8.622
+  v2         1,000   20,000    6829.0        6.829    8.107
+  v2        10,000  200,000   67809.2        6.781    8.273
+
+  D. Per call through AGT's real CompositeInterceptor (us), 20,000 calls
+
+  condition                             p50    p95    p99   mean
+  ----------------------------------  -----  -----  -----  -----
+  agt-per-call                         5.46   5.75   5.96   5.49
+  agt+seqmon-v2                       34.83  49.92  61.83  37.84
+  seqmon added (difference of means)  29.37  44.17  55.87  32.35
+
+  E. Live LLM-agent episodes
+
+  quantity                                      n     p50      p95
+  -------------------------------------------  --  ------  -------
+  model step (ms)                              61  5554.0  11481.0
+  governance per tool call, AGT + seqmon (ms)  48   0.414    2.417
+  governance / model step (median, %)              0.0075         
+
+  wrote results/overhead_final_*.csv, results/overhead_machine.txt
+

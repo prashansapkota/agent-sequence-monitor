@@ -20,15 +20,18 @@ acts on the session.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+import logging
+from collections.abc import Callable, Collection, Iterable
 from pathlib import Path
 from typing import Any
 
-from .evaluator import IncrementalEvaluator, Violation
+from .evaluator import DEFAULT_SESSION_SOFT_CAP, IncrementalEvaluator, PreCheck, Violation
 from .events import ToolCallEvent
 from .response import Decision, EscalationHook, ResponseHandler, TerminationHook
 from .spec import DEFAULT_MAX_EVENTS_PER_WINDOW, SequencePolicy, load_policy
 from .state import StateStore
+
+_log = logging.getLogger("seqmon")
 
 
 class SequenceMonitor:
@@ -53,6 +56,8 @@ class SequenceMonitor:
             come from one trusted time base (see ``IncrementalEvaluator``).
         history_limit: Violations kept in ``responder.history``; ``None``
             keeps all of them.
+        session_soft_cap: Sessions held before the no-clock pressure sweep
+            starts (see ``IncrementalEvaluator``); ``None`` disables it.
     """
 
     def __init__(
@@ -68,6 +73,7 @@ class SequenceMonitor:
         max_clock_skew: float = 60.0,
         shared_time_base: bool = False,
         history_limit: int | None = 1_000,
+        session_soft_cap: int | None = DEFAULT_SESSION_SOFT_CAP,
     ) -> None:
         self.policy = policy
         if max_events_per_window is None:
@@ -83,7 +89,9 @@ class SequenceMonitor:
             clock=clock,
             max_clock_skew=max_clock_skew,
             shared_time_base=shared_time_base,
+            session_soft_cap=session_soft_cap,
         )
+        self.log = log
         self.responder = ResponseHandler(
             log=log,
             escalation_hook=escalation_hook,
@@ -101,7 +109,34 @@ class SequenceMonitor:
 
     def on_action(self, event: ToolCallEvent) -> Decision:
         """Process one permitted tool call and decide what should happen."""
-        return self.responder.handle(self.evaluator.on_action(event))
+        return self._decide(self.evaluator.on_action(event))
+
+    def _decide(self, violations: list[Violation]) -> Decision:
+        decision = self.responder.handle(violations)
+        if self.evaluator.backstop_alerts:
+            decision.backstop = self.evaluator.drain_backstop_alerts()
+            if self.log:
+                for alert in decision.backstop:
+                    _log.warning(
+                        "seqmon backstop: rule %r in session %s hit max_events_per_window "
+                        "(%s)", alert.rule, alert.session_id, alert.kind,
+                    )
+        return decision
+
+    def precheck(
+        self, event: ToolCallEvent, declared: Collection[str | None] | None = None
+    ) -> PreCheck:
+        """Would ``event`` violate a rule if it ran now? Read-only; nothing is
+        logged or recorded. See :meth:`IncrementalEvaluator.precheck`."""
+        return self.evaluator.precheck(event, declared)
+
+    def on_call_start(self, event: ToolCallEvent) -> Decision:
+        """Commit a call about to run (every rule except ``sum`` rules)."""
+        return self._decide(self.evaluator.on_call_start(event))
+
+    def on_call_end(self, event: ToolCallEvent) -> Decision:
+        """Commit the finished call's real quantities (``sum`` rules)."""
+        return self._decide(self.evaluator.on_call_end(event))
 
     observe = on_action
     """Original name of :meth:`on_action` (same function object)."""

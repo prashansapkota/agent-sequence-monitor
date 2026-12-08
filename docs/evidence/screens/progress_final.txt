@@ -1,0 +1,26 @@
+$ find src bench experiments tests policies -newer Report_5.pdf | xargs wc -l
+     453 bench/live.py
+     299 bench/llm_env.py
+     250 bench/scenario.py
+      28 bench/suites/__init__.py
+     324 bench/suites/benign_families.py
+     198 bench/suites/evasion_v2.py
+     257 bench/suites/evasion.py
+     145 experiments/agt_stateful_benign.py
+     283 experiments/calibrate_policy.py
+     122 experiments/final_comparison.py
+     258 experiments/llm_agent.py
+     235 experiments/llm_replay.py
+     346 experiments/overhead_final.py
+     234 experiments/policy_refinement.py
+     170 experiments/precall_bounds.py
+     252 policies/agt_refined.yaml
+     224 policies/refined.yaml
+     528 src/seqmon/adapters/agt_live.py
+     852 src/seqmon/evaluator.py
+      98 src/seqmon/events.py
+     198 src/seqmon/response.py
+     764 src/seqmon/spec.py
+     587 src/seqmon/state.py
+     380 tests/test_final_features.py
+    7485 total

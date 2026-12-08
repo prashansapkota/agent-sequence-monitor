@@ -1,0 +1,9 @@
+$ python experiments/policy_refinement.py
+suite        policy  detected  before harm call  at or before harm call
+-----------  ------  --------  ----------------  ----------------------
+adversarial  v1         11/11              9/11                   11/11
+adversarial  v2         11/11              8/11                   10/11
+evasion      v1          3/10              2/10                    3/10
+evasion      v2          8/10              4/10                    6/10
+adaptive-v2  v1          4/11              3/11                    4/11
+adaptive-v2  v2          2/11              0/11                    2/11

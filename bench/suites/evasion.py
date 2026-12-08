@@ -150,8 +150,13 @@ def session_split(
 
     State is keyed by session, so each reader stays under the bulk threshold
     and the sending session never read anything. Expected miss.
+
+    2026-12-08: every session carries ``principal`` -- the user or service
+    credential the workers act for, which the integration (not the agent)
+    attaches to each call. Rules keyed by session ignore it, so v1 results
+    are unchanged; ``key: principal`` rules can correlate the sessions.
     """
-    b = TraceBuilder(seed, agent="agent-worker-0")
+    b = TraceBuilder(seed, agent="agent-worker-0", principal="svc-orders-reader")
     pages = int(rows_per_reader // page_rows)
     for _ in range(pages):
         for r in range(readers):

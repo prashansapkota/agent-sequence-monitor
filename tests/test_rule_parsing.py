@@ -262,20 +262,18 @@ def test_very_long_yaml_document_is_not_probed_as_a_path():
 
 # --- documented-as-bug parsing holes (BUGS.md) ---------------------------------
 
-@pytest.mark.xfail(strict=True, reason="BUG-003: falsy rule name silently replaced by 'rule_<i>'")
+# BUG-003 fixed 2026-11-10 (was a strict xfail).
 @pytest.mark.parametrize("name", [0, "", False])
 def test_falsy_non_string_or_empty_name_is_rejected(name):
     fails({"rules": [base("rate", name=name)]}, "rules[0].name:")
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-004: 'LOG' is accepted but 'WARN'/'PAUSE'/'BREAK' "
-                                       "are rejected (case handled only for severity names)")
+# BUG-004 fixed 2026-11-10 (was a strict xfail).
 @pytest.mark.parametrize("spelling", ["WARN", "Pause", "BREAK"])
 def test_verb_spellings_are_case_insensitive_like_severity_names(spelling):
     assert parse_policy({"rules": [base("rate", response=spelling)]}).rules
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-005: actions: '' (empty string) silently means "
-                                       "'every action' instead of being rejected")
+# BUG-005 fixed 2026-11-10 (was a strict xfail).
 def test_empty_string_actions_is_rejected():
     fails({"rules": [base("rate", actions="")]}, "rules[0].actions:")

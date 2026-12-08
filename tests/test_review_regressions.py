@@ -173,9 +173,7 @@ def test_R2_M1_independent_time_bases_do_not_interfere():
 
 # --- Round 3 MINORs still open ---------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="BUG-007 (REVIEW R3-m1): with a clock, a stamp lagging "
-                                       "the clock by > max_clock_skew lets the sweep drop a "
-                                       "live session; breach missed, clamped_events stays 0")
+# BUG-007 fixed 2026-11-10 (was a strict xfail).
 def test_R3_m1_lagging_stamps_do_not_drop_live_session():
     now = [600.0]
     e = IncrementalEvaluator(CUM, clock=lambda: now[0], max_clock_skew=60)
@@ -187,8 +185,6 @@ def test_R3_m1_lagging_stamps_do_not_drop_live_session():
     assert e.on_action(ev(3350, 60, s="A"))   # 60 + 60 within one hour
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-008 (REVIEW R3-m2): idle_ttl=NaN is accepted and "
-                                       "silently disables expiry")
 def test_R3_m2_nan_idle_ttl_is_rejected():
     with pytest.raises(ValueError):
         IncrementalEvaluator(CUM, idle_ttl=float("nan"))

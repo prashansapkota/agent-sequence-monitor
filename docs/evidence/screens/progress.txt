@@ -1,0 +1,23 @@
+$ git diff --stat 305deb3; git status --short
+ bench/naive.py                     | 17 ++++++++++
+ docs/rule_format.md                | 34 ++++++++++++++++++--
+ experiments/run_all.py             | 18 +++++++++--
+ scripts/check_agt_compat.py        | 20 ++----------
+ src/seqmon/adapters/__init__.py    | 12 ++++++--
+ src/seqmon/evaluator.py            | 63 +++++++++++++++++++++++++++++++++++---
+ src/seqmon/spec.py                 | 45 +++++++++++++++++++++------
+ src/seqmon/state.py                |  3 ++
+ tests/naive_reference.py           | 22 +++++++++++--
+ tests/test_property_incremental.py |  3 +-
+ tests/test_rate.py                 | 52 +++++++++++++++++++++----------
+ tests/test_review_regressions.py   |  2 --
+ tests/test_state_bounds.py         |  9 ++++--
+ 13 files changed, 235 insertions(+), 65 deletions(-)
+?? bench/baseline.py
+?? experiments/agt_baseline.py
+?? policies/agt_baseline.yaml
+?? policies/examples/required_approval.yaml
+?? src/seqmon/adapters/agt_real.py
+?? tests/test_agt_baseline.py
+?? tests/test_ordering_require.py
+?? tests/test_tester_pass_2026_10_27.py

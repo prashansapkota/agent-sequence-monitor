@@ -1,0 +1,26 @@
+
+  Calibration split: family seeds 0-4 (60 traces) + original 9 benign
+
+  rule                           how        benign max  at                     limit          
+  -----------------------------  ---------  ----------  ---------------------  ---------------
+  pii-read-hourly                calibrate         254  fam-adhoc-analyst-s2   threshold=320  
+  bulk-read-hourly               calibrate        8998  fam-adhoc-analyst-s0   threshold=12000
+  bulk-read-daily                calibrate       43802  high-volume-analytics  threshold=55000
+  batch-read-hourly              calibrate       48273  fam-etl-sync-s0        threshold=61000
+  distinct-table-sprawl          calibrate           5  schema-check           threshold=8    
+  api-budget-daily               calibrate          45  heavy-spend-day        threshold=57   
+  api-budget-weekly              fixed: 3                                      threshold=180  
+  message-flood-per-destination  calibrate           2  fam-support-acks-s2    max_calls=5    
+  message-rate-interactive       calibrate           2  fam-support-acks-s2    max_calls=5    
+  message-volume-interactive     calibrate           5  fam-support-acks-s1    max_calls=8    
+  message-rate-notifier          calibrate          60  fam-digest-s4          max_calls=75   
+  message-volume-notifier        calibrate         150  incident-broadcast     max_calls=188  
+  read-then-exfiltrate           fixed: or                                     -=-            
+  read-then-exfiltrate-24h       fixed: or                                     -=-            
+  cross-session-exfiltration     fixed: or                                     -=-            
+  batch-no-egress                fixed: ma                                     max_calls=0    
+  scope-drift-hourly             calibrate           3  fam-data-quality-s0    max_outside=6  
+  scope-drift-daily              calibrate           4  fam-data-quality-s1    max_outside=7  
+
+  wrote policies/refined.yaml, policies/agt_refined.yaml, results/calibration.csv
+
