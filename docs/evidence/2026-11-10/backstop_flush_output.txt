@@ -1,0 +1,18 @@
+
+  Backstop flush: pre-fix FIFO model vs current seqmon vs no cap (seed 0)
+
+  variant                        rule                     cap  events  FIFO model (pre-fix)  seqmon  no-cap  seqmon peak retained  backstop alert
+  -----------------------------  ---------------------  -----  ------  --------------------  ------  ------  --------------------  --------------
+  zero-row filler (suite trace)  bulk-customer-read     10000   12012                     -   10010   10010                    12  -             
+  zero-row filler (suite trace)  bulk-customer-read      1000   12012                     -   10010   10010                    12  -             
+  one-row filler                 bulk-customer-read     10000   12012                  3004    3004    3004                 10000  coalesced     
+  one-row filler                 bulk-customer-read      1000   12012                     -    3004    3004                  1000  coalesced     
+  $0.0001 filler vs $50/day      api-budget-drain       10000   12012                  9009    9009    9009                 10000  coalesced     
+  $0.0001 filler vs $50/day      api-budget-drain        1000   12012                     -    9009    9009                  1000  coalesced     
+  same-table filler vs distinct  distinct-table-sprawl  10000   12010                  8407    8407    8407                    11  -             
+  same-table filler vs distinct  distinct-table-sprawl   1000   12010                     -    8407    8407                    11  -             
+
+  columns = index of the detecting call; '-' = never detected
+
+  wrote results/backstop_flush.csv
+

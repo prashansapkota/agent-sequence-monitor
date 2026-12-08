@@ -1,0 +1,12 @@
+$ python experiments/benign_fp.py
+traces        system    FP traces   rate  Wilson 95% CI 
+------------  --------  ---------  -----  --------------
+original-9    seqmon          0/9   0.0%  [0.0%, 29.9%] 
+original-9    agt             3/9  33.3%  [12.1%, 64.6%]
+original-9    combined        3/9  33.3%  [12.1%, 64.6%]
+families-120  seqmon       51/120  42.5%  [34.0%, 51.4%]
+families-120  agt           0/120   0.0%  [0.0%, 3.1%]  
+families-120  combined     51/120  42.5%  [34.0%, 51.4%]
+all           seqmon       51/129  39.5%  [31.5%, 48.2%]
+all           agt           3/129   2.3%  [0.8%, 6.6%]  
+all           combined     54/129  41.9%  [33.7%, 50.5%]

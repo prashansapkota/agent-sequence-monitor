@@ -12,11 +12,12 @@ It exists for two reasons:
    evaluator on random traces is evidence the incremental bookkeeping is
    right (see ``tests/test_bench.py``).
 
-One intentional difference: there is no ``max_events`` backstop. The
-incremental evaluator sheds the oldest events once a window holds more than
-``max_events_per_window``; the naive one never does. Traces that exceed the
-backstop can therefore diverge -- ``bench/suites/evasion.py`` has one that
-does so deliberately.
+One intentional difference: there is no ``max_events`` backstop. Since
+2026-11-10 the incremental evaluator's backstop no longer loses sum or
+distinct information (see ``seqmon.state``), so the ``backstop-flush``
+evasion no longer diverges; a count-like window still keeps only the newest
+``cap`` events, which cannot change a verdict because limits stay below the
+cap. Sums are exact decimal sums of each value's repr, as in the evaluator.
 
 It applies the same input contract as the incremental evaluator (see
 ``seqmon.evaluator``), written out directly: a late timestamp is raised to
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from fractions import Fraction
 
 from seqmon import (
     Aggregate,
@@ -87,12 +89,21 @@ class NaiveEvaluator:
             if isinstance(rule, CumulativeConstraint):
                 hits = [e for e in live if rule.matches_action(e.action)]
                 if rule.aggregate is Aggregate.SUM:
-                    observed = sum(e.value(rule.attribute) for e in hits)
-                elif rule.aggregate is Aggregate.COUNT:
-                    observed = float(len(hits))
+                    # Exact decimal sum of what each value was written as
+                    # (Fraction of the repr), compared exactly (BUG-001/002).
+                    exact = sum(
+                        (Fraction(repr(e.value(rule.attribute))) for e in hits), Fraction(0)
+                    )
+                    observed = float(exact)
+                    breached = exact > Fraction(repr(rule.threshold))
                 else:
-                    observed = float(len({e.resource for e in hits if e.resource is not None}))
-                breached = observed > rule.threshold
+                    if rule.aggregate is Aggregate.COUNT:
+                        observed = float(len(hits))
+                    else:
+                        observed = float(
+                            len({e.resource for e in hits if e.resource is not None})
+                        )
+                    breached = observed > rule.threshold
             elif isinstance(rule, RateConstraint):
                 observed = float(sum(1 for e in live if rule.matches_action(e.action)))
                 breached = observed > rule.max_calls

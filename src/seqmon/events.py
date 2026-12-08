@@ -47,6 +47,11 @@ class ToolCallEvent:
             "cost_usd": 0.02}``. A cumulative rule with ``attribute: records``
             sums this entry instead of ``magnitude``. Missing keys count
             as 0.
+        principal: The user, tenant or credential the agent acts for, as
+            set by the integration (never by the model). Rules with
+            ``key: principal`` correlate every session of one principal,
+            e.g. sub-agents spawned for one request. ``None``: such rules
+            fall back to the session.
     """
 
     action: str
@@ -58,6 +63,7 @@ class ToolCallEvent:
     success: bool = True
     metadata: dict[str, Any] = field(default_factory=dict)
     attributes: Mapping[str, float] = field(default_factory=dict)
+    principal: str | None = None
 
     def __post_init__(self) -> None:
         """Reject non-finite numbers.

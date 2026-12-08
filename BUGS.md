@@ -11,6 +11,10 @@ are now ordinary passing tests). BUG-001, 002, 003, 004, 005, 007 and 009
 are still open, with their strict-xfail tests unchanged
 (`pytest -rx` lists 12 xfails).
 
+**Status update 2026-11-10:** all remaining bugs (001, 002, 003, 004, 005,
+007, 009, 010) are fixed; their xfail markers are removed and
+`pytest -q` reports 0 xfailed. Fixes are listed in `WORKLOG.md`.
+
 Severity scale: **major** = a wrong verdict on plausible input;
 **minor** = a wrong verdict only at an edge, or a silently accepted bad
 config; **low** = a validation or consistency gap with a fail-safe effect.

@@ -11,7 +11,7 @@ Entry points: :class:`SequenceMonitor` (evaluator + responses),
 :mod:`seqmon.adapters`.
 """
 
-from .evaluator import IncrementalEvaluator, SequenceEvaluator, Violation
+from .evaluator import IncrementalEvaluator, PreCheck, SequenceEvaluator, Violation
 from .events import ToolCallEvent
 from .monitor import SequenceMonitor
 from .response import (
@@ -36,13 +36,14 @@ from .spec import (
     load_policy,
     parse_policy,
 )
-from .state import SessionState, StateStore
+from .state import BackstopAlert, SessionState, StateStore
 
 __version__ = "0.1.0"
 
 __all__ = [
     "DEFAULT_MAX_EVENTS_PER_WINDOW",
     "Aggregate",
+    "BackstopAlert",
     "Constraint",
     "CumulativeConstraint",
     "Decision",
@@ -51,6 +52,7 @@ __all__ = [
     "LoggingHooks",
     "NoOpHooks",
     "OrderingConstraint",
+    "PreCheck",
     "RateConstraint",
     "Response",
     "ResponseHandler",

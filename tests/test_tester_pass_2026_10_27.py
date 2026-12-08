@@ -279,9 +279,7 @@ def test_baseline_metrics_on_a_hand_built_scenario() -> None:
 # ------------------------------------------- BUG-010 (BUG-007 in require mode)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-010: with a clock lagging the stamps by more than "
-                                       "max_clock_skew, the sweep drops a live session and a "
-                                       "require rule then flags an approved refund (inf)")
+# BUG-010 fixed 2026-11-10 (was a strict xfail).
 def test_lagging_clock_does_not_turn_require_into_a_false_positive() -> None:
     now = [600.0]
     e = IncrementalEvaluator(SHORT, clock=lambda: now[0], max_clock_skew=60)

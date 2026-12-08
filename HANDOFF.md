@@ -1,5 +1,54 @@
 # Handoff: state of seqmon at Progress Report 1 (2026-10-06)
 
+> **Update 2026-12-08: final report** (see the `WORKLOG.md` entry of that
+> date). Report: `docs/report/Final_Report.docx` (`build_report_final.py`;
+> figures `make_figures_final.py`, `make_final_impl_figures.py`, shots in
+> `make_screenshots.py`; video `make_video_final.py`). New: rule filters,
+> correlation keys (cross-session), per-resource groups, distinct scope
+> (`docs/rule_format.md`); refined calibrated policy `policies/refined.yaml`
+> (held-out FP 42.7% -> 2.0%); pre-call result-size bounds + withholding in
+> the live hook (`docs/agt_integration.md`); LLM-driven agent
+> (`bench/llm_env.py`, `experiments/llm_agent.py`, `llm_replay.py`; Ollama
+> `gemma3:4b`); AGT stateful stack on 120 + 600 benign traces; overhead
+> after the changes. Environment: the repo's `.venv` was evicted by iCloud —
+> use `~/.venvs/seqmon-final` with `PYTHONPATH=src:.`; AGT checkout is
+> `~/agt-src` (set `SEQMON_AGT_SRC`). Open items: `OPEN_QUESTIONS.md` 14-16.
+>
+> ```bash
+> export SEQMON_AGT_SRC=$HOME/agt-src PYTHONPATH=src:.
+> ~/.venvs/seqmon-final/bin/python experiments/calibrate_policy.py
+> /opt/anaconda3/bin/python experiments/policy_refinement.py
+> /opt/anaconda3/bin/python experiments/agt_stateful_benign.py
+> /opt/anaconda3/bin/python experiments/final_comparison.py
+> /opt/anaconda3/bin/python experiments/precall_bounds.py
+> /opt/anaconda3/bin/python experiments/llm_agent.py record --runs 5   # needs `ollama serve`
+> /opt/anaconda3/bin/python experiments/llm_agent.py live --runs 3
+> /opt/anaconda3/bin/python experiments/llm_replay.py
+> /opt/anaconda3/bin/python experiments/overhead_final.py
+> ```
+
+> **Update 2026-11-10** (see the `WORKLOG.md` entry of that date). Report:
+> `docs/report/Progress_Report_5.docx` (`build_report_5.py`, `make_figures_5.py`,
+> new shots in `make_screenshots.py`). New:
+> live hook into AGT's real `CompositeInterceptor`
+> (`seqmon.adapters.SeqmonInterceptor`, pre-call check, `experiments/agt_live_hook.py`);
+> comparison with AGT's own `MCPSlidingRateLimiter` / `TokenBucket` /
+> `BudgetTracker` (`experiments/agt_stateful.py`); backstop flush closed
+> (`experiments/backstop_flush.py`); 120-trace benign family suite with
+> Wilson CIs (`experiments/benign_fp.py`: **seqmon 42.5% trace-level FP**);
+> BUG-001..010 all fixed. Counts: `pytest -q` -> 559 passed, 11 skipped,
+> 0 xfailed. Still open: cross-session correlation, ACS v5 target, schema
+> rejection of `sequence_rules`, LLM-driven agent, threshold tuning for the
+> benign families. Items 1, 2, 5 and "backstop can be flushed" /
+> "detection never before the tripping call" below are superseded.
+>
+> ```bash
+> /opt/anaconda3/bin/python experiments/agt_live_hook.py
+> /opt/anaconda3/bin/python experiments/agt_stateful.py
+> .venv/bin/python experiments/backstop_flush.py
+> /opt/anaconda3/bin/python experiments/benign_fp.py
+> ```
+
 > **Update 2026-10-27** (see the `WORKLOG.md` entry of that date). New: a
 > real AGT per-call baseline (`seqmon.adapters.AGTPerCallEngine`,
 > `policies/agt_baseline.yaml`, `experiments/agt_baseline.py`,

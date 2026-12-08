@@ -221,8 +221,12 @@ def test_incremental_matches_naive_oracle_on_suite():
             assert incremental_alerts(s.events) == naive_alerts(s.events), s.name
 
 
-def test_backstop_divergence_is_the_documented_evasion():
-    """The max_events backstop sheds damaging events; the oracle does not."""
+def test_backstop_flush_no_longer_diverges_from_the_oracle():
+    """Changed 2026-11-10 (OPEN_QUESTIONS #8). Until then the max_events
+    backstop shed the damaging events and this test pinned that divergence
+    (``incremental_alerts(...) == []``). Sum windows no longer retain
+    zero-valued events and coalesce instead of dropping, so the incremental
+    evaluator now agrees with the oracle on the flush."""
     s = evasion.backstop_flush(filler_per_page=50)
-    assert incremental_alerts(s.events, cap=500) == []
+    assert incremental_alerts(s.events, cap=500) == [(510, "bulk-customer-read")]
     assert naive_alerts(s.events) == [(510, "bulk-customer-read")]

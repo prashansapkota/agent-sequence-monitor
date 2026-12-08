@@ -35,6 +35,7 @@ from typing import Protocol, runtime_checkable
 
 from .evaluator import Violation
 from .spec import Response
+from .state import BackstopAlert
 
 logger = logging.getLogger("seqmon")
 
@@ -47,11 +48,19 @@ class Decision:
         violations: Violations the event triggered (often empty).
         terminate: True if any violation's response is ``TERMINATE``.
         approval_required: True if any violation's response is ``ESCALATE``.
+        backstop: Windows that started shedding at this event (once per rule
+            and session). Informational: they do not change ``clean``,
+            ``terminate`` or ``approval_required``; see ``seqmon.state``.
+        withhold: Set by ``SeqmonInterceptor.complete`` when result
+            withholding is on and the finished call ended the session: the
+            tool ran, but its output must not be returned to the agent.
     """
 
     violations: list[Violation] = field(default_factory=list)
     terminate: bool = False
     approval_required: bool = False
+    backstop: list[BackstopAlert] = field(default_factory=list)
+    withhold: bool = False
 
     @property
     def clean(self) -> bool:

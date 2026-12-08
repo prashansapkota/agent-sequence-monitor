@@ -8,8 +8,6 @@ response history. Bounds asserted are the ones documented in
 
 from __future__ import annotations
 
-import pytest
-
 from seqmon import IncrementalEvaluator, SequenceMonitor, ToolCallEvent, parse_policy
 
 N = 100_000
@@ -127,9 +125,7 @@ def test_returning_session_after_idle_gap_does_not_keep_old_state():
     assert e.store.peek("s1").total_events == 1
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-009 (documented limitation): with the default "
-                                       "configuration (no clock, no shared_time_base) sessions "
-                                       "that never return are never dropped")
+# BUG-009 fixed 2026-11-10 (was a strict xfail).
 def test_many_sessions_bounded_in_default_configuration():
     p = parse_policy({"rules": [{"name": "r", "type": "rate", "max_calls": 5,
                                  "window": "10s"}]})

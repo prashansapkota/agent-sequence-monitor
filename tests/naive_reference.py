@@ -15,7 +15,9 @@ Semantics it encodes (taken from ``docs/rule_format.md`` and the
   is the timestamp of the event being evaluated.
 - Late events are clamped up to the session's latest timestamp.
 - ``cumulative``: sum / count / distinct over matching events in the window;
-  fires when the aggregate is strictly greater than ``threshold``.
+  fires when the aggregate is strictly greater than ``threshold``. Sums are
+  exact: each value is the decimal its ``repr`` shows (``Fraction``), so
+  0.1 + 0.1 + 0.1 equals 0.3 (BUG-001/002 semantics).
 - ``rate``: matching events in the window; fires when count > ``max_calls``.
 - ``ordering`` (``mode: forbid``): on an ``after`` event, fires if a
   ``before`` event lies in the window; ``observed`` is the gap to the most
@@ -37,6 +39,7 @@ fed to this reference must stay under the cap.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from fractions import Fraction
 
 from seqmon import (
     Aggregate,
@@ -139,14 +142,19 @@ class NaiveReference:
                 ]
                 if isinstance(rule, CumulativeConstraint):
                     if rule.aggregate is Aggregate.SUM:
-                        observed = sum(self._value(rule, e) for e in matching)
+                        # Exact: each value is the decimal its repr shows.
+                        total = sum((Fraction(repr(self._value(rule, e))) for e in matching),
+                                    Fraction(0))
+                        observed = float(total)
+                        breached = total > Fraction(repr(rule.threshold))
                     elif rule.aggregate is Aggregate.COUNT:
                         observed = float(len(matching))
                     else:
                         observed = float(
                             len({e.resource for e in matching if e.resource is not None})
                         )
-                    breached = observed > rule.threshold
+                    if rule.aggregate is not Aggregate.SUM:
+                        breached = observed > rule.threshold
                 elif isinstance(rule, RateConstraint):
                     observed = float(len(matching))
                     breached = observed > rule.max_calls

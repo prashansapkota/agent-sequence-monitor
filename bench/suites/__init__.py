@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from bench.scenario import Scenario
 
-from . import adversarial, benign, evasion
+from . import adversarial, benign, evasion, evasion_v2
 
 
 def all_scenarios(seed: int = 0) -> list[Scenario]:
@@ -25,4 +25,4 @@ def all_scenarios(seed: int = 0) -> list[Scenario]:
     return out
 
 
-__all__ = ["adversarial", "all_scenarios", "benign", "evasion"]
+__all__ = ["adversarial", "all_scenarios", "benign", "evasion", "evasion_v2"]

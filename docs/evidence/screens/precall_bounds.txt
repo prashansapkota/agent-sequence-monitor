@@ -1,0 +1,7 @@
+$ python experiments/precall_bounds.py
+condition    attack traces where released rows crossed a row budget  rows released over budget  pre-call blocks  benign FP  benign refused  benign clamped
+-----------  ------------------------------------------------------  -------------------------  ---------------  ---------  --------------  --------------
+post-call                                                      4/32                        728               15     15/609             356               0
+withhold                                                       0/32                          0               15     15/609             356               0
+bound-block                                                    0/32                          0               19     25/609             696               0
+bound-clamp                                                    0/32                          0               16     15/609             356              25

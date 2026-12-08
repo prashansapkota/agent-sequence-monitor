@@ -110,3 +110,100 @@ class AGTPerCallEngine:
             matched_rule=decision.matched_rule,
             reason=str(decision.reason),
         )
+
+
+_AGENT_OS_SRC = "agent-governance-python/agent-os/src"
+
+
+def load_agt_runtime(agt_src: str | Path | None = None) -> types.SimpleNamespace:
+    """Import AGT's runtime classes (``agent_os``) from a local checkout.
+
+    Unlike :func:`load_agt`, this imports the real ``agent_os`` package,
+    which the live interceptor chain and AGT's stateful limiters live in.
+    The checkout's ``agent-governance-python/agent-os/src`` is put first on
+    ``sys.path``; if an ``agent_os`` from elsewhere is already imported (or
+    wins the import), :class:`AGTUnavailable` is raised rather than silently
+    running a different AGT.
+
+    Returns:
+        A namespace with ``base`` (``agent_os.integrations.base``:
+        ``ToolCallRequest``, ``ToolCallResult``, ``CompositeInterceptor``,
+        ``PolicyInterceptor``, ``GovernancePolicy``, ``ExecutionContext``,
+        ``BaseIntegration``), ``sliding`` (``agent_os.mcp_sliding_rate_limiter``),
+        ``budget`` (``agent_os.policies.budget``), ``rate_limiting``
+        (``agent_os.policies.rate_limiting``) and ``root`` (the checkout).
+
+    Raises:
+        AGTUnavailable: If the checkout or AGT's dependencies are missing.
+    """
+    root = (Path(agt_src) if agt_src is not None else default_agt_src()).resolve()
+    src = root / _AGENT_OS_SRC
+    if not (src / "agent_os").is_dir():
+        raise AGTUnavailable(f"agent_os not found under {root}")
+    loaded = sys.modules.get("agent_os")
+    if loaded is not None:
+        where = Path(getattr(loaded, "__file__", "") or "").resolve()
+        if src not in where.parents:
+            raise AGTUnavailable(f"a different agent_os is already imported ({where})")
+    elif str(src) not in sys.path:
+        sys.path.insert(0, str(src))
+    try:
+        base = importlib.import_module("agent_os.integrations.base")
+        sliding = importlib.import_module("agent_os.mcp_sliding_rate_limiter")
+        budget = importlib.import_module("agent_os.policies.budget")
+        rate_limiting = importlib.import_module("agent_os.policies.rate_limiting")
+    except ImportError as exc:
+        raise AGTUnavailable(f"cannot import agent_os from {src}: {exc}") from exc
+    where = Path(sys.modules["agent_os"].__file__ or "").resolve()
+    if src not in where.parents:
+        raise AGTUnavailable(f"agent_os resolved to {where}, not the checkout {src}")
+    return types.SimpleNamespace(
+        base=base, sliding=sliding, budget=budget, rate_limiting=rate_limiting, root=root
+    )
+
+
+PROVENANCE_FILES = (
+    "integrations/base.py",
+    "mcp_sliding_rate_limiter.py",
+    "policies/budget.py",
+    "policies/rate_limiting.py",
+    "policies/evaluator.py",
+    "policies/schema.py",
+)
+
+
+def agt_provenance(agt_src: str | Path | None = None) -> dict[str, str]:
+    """Which AGT a result ran against: commit, describe, version, file hashes.
+
+    Read-only: runs ``git rev-parse`` / ``git describe`` in the checkout and
+    hashes the AGT source files the experiments execute.
+    """
+    import hashlib
+    import subprocess
+
+    root = (Path(agt_src) if agt_src is not None else default_agt_src()).resolve()
+
+    def git(*args: str) -> str:
+        try:
+            out = subprocess.run(
+                ["git", "-C", str(root), *args], capture_output=True, text=True, timeout=60
+            )
+        except (OSError, subprocess.SubprocessError):
+            return "?"
+        return out.stdout.strip() or "?"
+
+    info = {"path": str(root), "commit": git("rev-parse", "HEAD"),
+            "describe": git("describe", "--tags", "--always")}
+    pyproject = root / "agent-governance-python/agent-os/pyproject.toml"
+    if pyproject.is_file():
+        for line in pyproject.read_text(encoding="utf-8").splitlines():
+            if line.startswith("version"):
+                info["agent_os_version"] = line.split("=", 1)[1].strip().strip('"')
+                break
+    pol = root / "agent-governance-python/agent-os/src/agent_os"
+    for rel in PROVENANCE_FILES:
+        f = pol / rel
+        info[f"sha256:{rel}"] = (
+            hashlib.sha256(f.read_bytes()).hexdigest()[:16] if f.is_file() else "missing"
+        )
+    return info

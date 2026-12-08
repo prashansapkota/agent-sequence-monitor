@@ -148,21 +148,19 @@ def test_same_rule_fires_once_per_session_by_default():
 
 # --- floating point (BUGS.md) ---------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="BUG-001: running float sum overshoots; 500 x $0.10 "
-                                       "against a $50 threshold fires (observed 50.00000000000044)")
+# BUG-001 fixed 2026-11-10 (was a strict xfail).
 def test_decimal_charges_summing_exactly_to_threshold_do_not_fire():
     p = policy(50.0, window="1d", attribute="cost_usd")
     events = [ev(i, attrs={"cost_usd": 0.10}) for i in range(500)]
     assert fired(IncrementalEvaluator(p), events) == []
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-001: 0.1 + 0.1 + 0.1 > 0.3 in the running sum")
+# BUG-001 fixed 2026-11-10: was a strict xfail.
 def test_three_tenths_at_threshold_point_three_do_not_fire():
     assert fired(IncrementalEvaluator(policy(0.3)), [ev(i, 0.1) for i in range(3)]) == []
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-002: eviction leaves a float residue (1.1e-16) when "
-                                       "the remaining in-window events sum to exactly 0")
+# BUG-002 fixed 2026-11-10 (was a strict xfail).
 def test_residue_after_eviction_does_not_fire_a_zero_threshold():
     e = IncrementalEvaluator(policy(0), repeat_alerts=True)
     for i, m in enumerate([0.1, 0.2, 0.3]):

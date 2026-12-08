@@ -64,6 +64,11 @@ commit `5ed63c6e`. That commit is **not in the public repository**
 
 ## What a real hook would look like (not implemented)
 
+> **Superseded.** Implemented on 2026-11-10 as
+> `seqmon.adapters.SeqmonInterceptor` (`src/seqmon/adapters/agt_live.py`);
+> see "The live hook as built" at the end of this file. The text below is
+> kept as the record of what was known before.
+
 Based only on facts 1 and 2: implement an object with
 `intercept(request) -> result-with-.allowed`. Add it as the **last** member of
 the `CompositeInterceptor`. Inside it:
@@ -93,3 +98,30 @@ added 2026-06-17 in `0d674bed`). It accumulates data-sensitivity labels across
 actions and gates the next action. That is related prior work on stateful
 governance. It works on labels, not counts, rates, ordering or scope. See
 `OPEN_QUESTIONS.md`.
+
+## The live hook as built (2026-11-10, extended 2026-12-08)
+
+`SeqmonInterceptor` is the last member of AGT v3.5.0's real
+`CompositeInterceptor` (`experiments/agt_live_hook.py`,
+`experiments/final_comparison.py`, `experiments/llm_agent.py live`).
+
+- **Session, principal, resource, magnitude.** Session: bound
+  `ExecutionContext`, resolver, `metadata["session_id"]`, then `agent_id`;
+  none -> refused. Principal (for `key: principal` rules):
+  `principal_resolver`, then `metadata["principal"]`. Resource and
+  magnitude come from a per-tool `ToolMapping` (argument names).
+- **Before the call** (`intercept`): read-only `precheck`; TERMINATE ->
+  refused; ESCALATE -> approver, refused on no.
+- **Result-size bounds** (2026-12-08). `ToolMapping.bound_arg` names the
+  argument that bounds the result (a query's `limit`), `default_bound`
+  applies when it is missing. `bounds="block"`: a call whose worst case
+  (the whole bound) could cross a `sum` budget is refused. `bounds="clamp"`:
+  the bound is rewritten to `floor(headroom)` through AGT's
+  `ToolCallResult.modified_arguments`; refused only when headroom < 1.
+- **After the call** (`complete`): real quantities committed. With
+  `withhold_results=True`, if this result ends the session,
+  `Decision.withhold` is set and `run_tool` raises `ToolCallBlocked`
+  instead of returning the rows.
+- Measured: `experiments/precall_bounds.py` (rows released over a budget:
+  4/32 attacks post-call -> 0/32 in every bounded mode);
+  overhead of the hook in AGT's chain: `experiments/overhead_final.py` part D.
